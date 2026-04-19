@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mac Disk Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-primary: #0a0b0e;
+  --bg-secondary: #111318;
+  --bg-card: #161920;
+  --bg-card-hover: #1c1f28;
+  --bg-elevated: #1e2130;
+  --border: #252836;
+  --border-active: #3a3f52;
+  --text-primary: #e8eaf0;
+  --text-secondary: #8b8fa3;
+  --text-dim: #565a6e;
+  --accent: #58a6ff;
+  --accent-dim: #1a3a5c;
+  --danger: #f85149;
+  --danger-dim: #3d1214;
+  --danger-hover: #ff6b63;
+  --success: #3fb950;
+  --success-dim: #122a18;
+  --warning: #d29922;
+  --warning-dim: #342a10;
+  --cat-photos: #f85149;
+  --cat-applications: #f0883e;
+  --cat-documents: #d29922;
+  --cat-developer: #a371f7;
+  --cat-system: #8b949e;
+  --cat-macos: #58a6ff;
+  --cat-other: #565a6e;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: 'DM Sans', -apple-system, sans-serif;
+  --transition: 150ms ease;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+html { font-size: 14px; }
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-secondary); }
+::-webkit-scrollbar-thumb { background: var(--border-active); border-radius: 3px; }
+
+/* Layout */
+.app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+
+/* Header */
+.header {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 32px;
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+  backdrop-filter: blur(12px);
+}
+.header-left { display: flex; align-items: center; gap: 16px; }
+.logo {
+  font-family: var(--font-mono);
+  font-weight: 700; font-size: 1.1rem;
+  color: var(--text-primary);
+  display: flex; align-items: center; gap: 8px;
+}
+.logo-icon {
+  width: 28px; height: 28px;
+  background: linear-gradient(135deg, var(--accent), #a371f7);
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+}
+.status-pill {
+  font-family: var(--font-mono);
+  font-size: 0.75rem; font-weight: 500;
+  padding: 4px 10px; border-radius: 20px;
+  display: flex; align-items: center; gap: 6px;
+}
+.status-pill.idle { background: var(--bg-elevated); color: var(--text-dim); }
+.status-pill.scanning { background: var(--accent-dim); color: var(--accent); }
+.status-pill.done { background: var(--success-dim); color: var(--success); }
+.status-pill.error { background: var(--danger-dim); color: var(--danger); }
+.status-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+}
+.status-pill.scanning .status-dot { animation: pulse 1.2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.header-right { display: flex; align-items: center; gap: 12px; }
+
+/* Buttons */
+.btn {
+  font-family: var(--font-sans);
+  font-size: 0.85rem; font-weight: 500;
+  padding: 8px 16px; border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all var(--transition);
+  display: flex; align-items: center; gap: 6px;
+}
+.btn:hover { background: var(--bg-card-hover); border-color: var(--border-active); }
+.btn:disabled { opacity:0.4; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+.btn-primary:hover { background: #79bbff; }
+.btn-danger { background: var(--danger-dim); color: var(--danger); border-color: #5c1c1c; }
+.btn-danger:hover { background: #4a1a1c; border-color: var(--danger); }
+.btn-sm { padding: 4px 10px; font-size: 0.78rem; }
+.btn-ghost { border: none; background: transparent; color: var(--text-secondary); }
+.btn-ghost:hover { color: var(--text-primary); background: var(--bg-elevated); }
+
+/* Main Content */
+.main { flex:1; padding: 24px 32px; max-width: 1440px; margin: 0 auto; width: 100%; }
+
+/* Scan Config Panel */
+.scan-config {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  margin-bottom: 24px;
+}
+.scan-config-row { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label {
+  font-size: 0.75rem; font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.form-group input, .form-group select {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  padding: 8px 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color var(--transition);
+}
+.form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+
+/* Progress Bar */
+.progress-wrap {
+  margin-bottom: 24px;
+  display: none;
+}
+.progress-wrap.active { display: block; }
+.progress-bar-bg {
+  height: 3px; background: var(--bg-elevated);
+  border-radius: 2px; overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%; background: linear-gradient(90deg, var(--accent), #a371f7);
+  border-radius: 2px;
+  animation: indeterminate 1.5s infinite;
+}
+@keyframes indeterminate {
+  0% { width:0; margin-left:0; }
+  50% { width:60%; margin-left:20%; }
+  100% { width:0; margin-left:100%; }
+}
+.progress-text {
+  font-family: var(--font-mono);
+  font-size: 0.75rem; color: var(--text-dim);
+  margin-top: 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Disk Overview */
+.disk-bar-section { margin-bottom: 24px; }
+.disk-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.disk-title { font-weight: 600; font-size: 0.9rem; }
+.disk-subtitle { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-secondary); }
+.disk-bar {
+  height: 28px; border-radius: 6px; overflow: hidden;
+  display: flex; background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.disk-segment {
+  height: 100%; transition: width 0.6s ease;
+  position: relative; min-width: 2px;
+}
+.disk-segment:hover { filter: brightness(1.2); }
+.disk-legend {
+  display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap;
+}
+.legend-item {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 0.78rem; color: var(--text-secondary);
+  cursor: pointer; transition: color var(--transition);
+}
+.legend-item:hover { color: var(--text-primary); }
+.legend-dot { width: 8px; height: 8px; border-radius: 2px; }
+.legend-size { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-dim); }
+
+/* Grid */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+@media (max-width: 1100px) { .dashboard-grid { grid-template-columns: 1fr; } }
+
+/* Cards */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.card-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.card-title {
+  font-weight: 600; font-size: 0.95rem;
+  display: flex; align-items: center; gap: 8px;
+}
+.card-badge {
+  font-family: var(--font-mono);
+  font-size: 0.7rem; font-weight: 600;
+  background: var(--bg-elevated);
+  color: var(--text-dim);
+  padding: 2px 8px; border-radius: 10px;
+}
+.card-body { padding: 0; }
+.card-body.padded { padding: 16px 20px; }
+
+/* File Table */
+.file-table { width: 100%; border-collapse: collapse; }
+.file-table th {
+  font-size: 0.7rem; font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 10px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  position: sticky; top: 0;
+  background: var(--bg-card);
+}
+.file-table th:hover { color: var(--text-secondary); }
+.file-table th .sort-arrow { font-size: 0.6rem; margin-left: 4px; }
+.file-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid #1a1d26;
+  font-size: 0.85rem;
+  vertical-align: middle;
+}
+.file-table tr { transition: background var(--transition); }
+.file-table tr:hover { background: var(--bg-card-hover); }
+.file-table tr.selected { background: var(--accent-dim); }
+
+/* Checkbox */
+.cb { appearance: none; width: 16px; height: 16px; border: 1.5px solid var(--border-active);
+  border-radius: 3px; background: var(--bg-secondary); cursor: pointer; vertical-align: middle;
+  position: relative; transition: all var(--transition); flex-shrink: 0; }
+.cb:checked { background: var(--accent); border-color: var(--accent); }
+.cb:checked::after { content:"✓"; position:absolute; top:-1px; left:2px; font-size:11px; color:#000; font-weight:700; }
+
+/* File info cells */
+.file-name-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.file-name {
+  font-family: var(--font-mono); font-size: 0.82rem; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px;
+}
+.file-path {
+  font-size: 0.72rem; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px;
+}
+.file-size { font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
+.file-date { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-secondary); white-space: nowrap; }
+
+/* Category tag */
+.cat-tag {
+  font-size: 0.7rem; font-weight: 600;
+  padding: 3px 8px; border-radius: 4px;
+  white-space: nowrap;
+  display: inline-block;
+}
+.cat-tag.Photos { background: #3d1214; color: var(--cat-photos); }
+.cat-tag.Applications { background: #3a2010; color: var(--cat-applications); }
+.cat-tag.Documents { background: var(--warning-dim); color: var(--cat-documents); }
+.cat-tag.Developer { background: #261540; color: var(--cat-developer); }
+.cat-tag.System\ Data, .cat-tag.System-Data { background: #1e2028; color: var(--cat-system); }
+.cat-tag.macOS\ Data, .cat-tag.macOS-Data { background: var(--accent-dim); color: var(--cat-macos); }
+.cat-tag.Other { background: var(--bg-elevated); color: var(--cat-other); }
+
+/* Actions */
+.row-actions { display: flex; gap: 4px; }
+.row-actions .btn-ghost { padding: 4px 6px; font-size: 0.78rem; border-radius: 4px; }
+
+/* Sidebar Category List */
+.cat-list { list-style: none; }
+.cat-item {
+  padding: 12px 20px;
+  border-bottom: 1px solid #1a1d26;
+  cursor: pointer;
+  display: flex; justify-content: space-between; align-items: center;
+  transition: background var(--transition);
+}
+.cat-item:hover { background: var(--bg-card-hover); }
+.cat-item.active { background: var(--bg-elevated); border-left: 3px solid var(--accent); }
+.cat-item-left { display: flex; align-items: center; gap: 10px; }
+.cat-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.cat-name { font-weight: 500; font-size: 0.88rem; }
+.cat-item-right { text-align: right; }
+.cat-size { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 600; }
+.cat-count { font-size: 0.72rem; color: var(--text-dim); }
+
+/* SubCategory list */
+.subcat-section { padding: 16px 20px; }
+.subcat-title { font-size: 0.75rem; font-weight: 600; color: var(--text-dim); text-transform: uppercase;
+  letter-spacing: 0.05em; margin-bottom: 12px; }
+.subcat-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 12px; border-radius: var(--radius);
+  margin-bottom: 4px; cursor: pointer;
+  transition: background var(--transition);
+  font-size: 0.85rem;
+}
+.subcat-item:hover { background: var(--bg-elevated); }
+.subcat-size { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-secondary); }
+
+/* Delete Bar */
+.delete-bar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border);
+  padding: 12px 32px;
+  display: flex; justify-content: space-between; align-items: center;
+  z-index: 200;
+  transform: translateY(100%);
+  transition: transform 0.3s ease;
+  backdrop-filter: blur(12px);
+}
+.delete-bar.visible { transform: translateY(0); }
+.delete-info {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  display: flex; align-items: center; gap: 12px;
+}
+.delete-count { color: var(--danger); font-weight: 600; }
+.delete-size { color: var(--text-secondary); }
+.delete-actions { display: flex; gap: 8px; }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 300;
+  display: none; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px);
+}
+.modal-overlay.active { display: flex; }
+.modal {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  max-width: 520px; width: 90%;
+  box-shadow: 0 24px 48px rgba(0,0,0,0.5);
+}
+.modal h3 { font-size: 1.1rem; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.modal p { color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; margin-bottom: 16px; }
+.modal-files {
+  max-height: 200px; overflow-y: auto;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 20px;
+  font-family: var(--font-mono); font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.modal-files div { padding: 4px 0; display: flex; justify-content: space-between; }
+.modal-files .mf-size { color: var(--danger); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Toolbar */
+.toolbar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 0; flex-wrap: wrap; gap: 8px;
+}
+.toolbar-left { display: flex; align-items: center; gap: 8px; }
+.toolbar-right { display: flex; align-items: center; gap: 8px; }
+.filter-chip {
+  font-size: 0.78rem; padding: 4px 10px;
+  border-radius: 20px; cursor: pointer;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  transition: all var(--transition);
+  font-family: var(--font-sans);
+}
+.filter-chip:hover { border-color: var(--border-active); color: var(--text-primary); }
+.filter-chip.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+/* Table container scroll */
+.table-scroll { max-height: 620px; overflow-y: auto; }
+
+/* Empty state */
+.empty-state {
+  padding: 60px 20px; text-align: center;
+}
+.empty-icon { font-size: 3rem; margin-bottom: 16px; opacity: 0.3; }
+.empty-title { font-size: 1.1rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
+.empty-desc { font-size: 0.85rem; color: var(--text-dim); }
+
+/* Fade in animation */
+.fade-in { animation: fadeIn 0.4s ease; }
+@keyframes fadeIn { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform: translateY(0); } }
+
+/* Toast */
+.toast-container { position: fixed; top: 80px; right: 24px; z-index: 400; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  font-family: var(--font-mono); font-size: 0.8rem;
+  padding: 10px 16px; border-radius: var(--radius);
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  color: var(--text-primary);
+  animation: slideIn 0.3s ease;
+  display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+}
+.toast.success { border-color: #1a4a28; background: var(--success-dim); }
+.toast.error { border-color: #5c1c1c; background: var(--danger-dim); }
+@keyframes slideIn { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:translateX(0); } }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">
+        <div class="logo-icon">⌀</div>
+        <span>DISK SCANNER</span>
+      </div>
+      <div id="statusPill" class="status-pill idle">
+        <div class="status-dot"></div>
+        <span id="statusText">Idle</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <span id="diskInfoHeader" style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-dim)"></span>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- Scan Config -->
+    <div class="scan-config fade-in">
+      <div class="scan-config-row">
+        <div class="form-group" style="flex:1;min-width:200px">
+          <label>Scan Path</label>
+          <input type="text" id="scanPath" value="/" placeholder="/ or /Volumes/HDD">
+        </div>
+        <div class="form-group" style="width:140px">
+          <label>Min File Size</label>
+          <select id="minSize">
+            <option value="25">≥ 25 MB</option>
+            <option value="50">≥ 50 MB</option>
+            <option value="100" selected>≥ 100 MB</option>
+            <option value="200">≥ 200 MB</option>
+            <option value="500">≥ 500 MB</option>
+            <option value="1000">≥ 1 GB</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>&nbsp;</label>
+          <button id="scanBtn" class="btn btn-primary" onclick="startScan()">
+            ▶ Start Scan
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div id="progressWrap" class="progress-wrap">
+      <div class="progress-bar-bg"><div class="progress-bar-fill"></div></div>
+      <div id="progressText" class="progress-text">Scanning...</div>
+    </div>
+
+    <!-- Disk Bar -->
+    <div id="diskBarSection" class="disk-bar-section" style="display:none">
+      <div class="disk-header">
+        <span class="disk-title" id="diskTitle">Macintosh HD</span>
+        <span class="disk-subtitle" id="diskSubtitle"></span>
+      </div>
+      <div class="disk-bar" id="diskBar"></div>
+      <div class="disk-legend" id="diskLegend"></div>
+    </div>
+
+    <!-- Dashboard Grid -->
+    <div id="resultsSection" style="display:none">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <span style="font-weight:600;font-size:0.9rem">Files</span>
+          <span id="fileCountBadge" class="card-badge">0</span>
+          <div style="display:flex;gap:4px;margin-left:8px">
+            <button class="filter-chip active" data-filter="all" onclick="setFilter('all',this)">All</button>
+            <button class="filter-chip" data-filter="top20" onclick="setFilter('top20',this)">Top 20</button>
+            <button class="filter-chip" data-filter="old" onclick="setFilter('old',this)">Older than 1yr</button>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button class="btn btn-sm btn-ghost" onclick="selectAll()" title="Select All">☑ Select All</button>
+          <button class="btn btn-sm btn-ghost" onclick="deselectAll()">☐ Deselect</button>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <!-- Main Table -->
+        <div class="card">
+          <div class="table-scroll" id="tableScroll">
+            <table class="file-table">
+              <thead>
+                <tr>
+                  <th style="width:36px"><input type="checkbox" class="cb" id="masterCb" onchange="toggleMaster(this)"></th>
+                  <th style="width:36px">#</th>
+                  <th onclick="sortBy('name')">File <span class="sort-arrow" id="sort-name"></span></th>
+                  <th onclick="sortBy('size')" style="width:100px">Size <span class="sort-arrow" id="sort-size">▼</span></th>
+                  <th onclick="sortBy('category')" style="width:120px">Category <span class="sort-arrow" id="sort-category"></span></th>
+                  <th onclick="sortBy('modified')" style="width:110px">Modified <span class="sort-arrow" id="sort-modified"></span></th>
+                  <th style="width:80px">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="fileTableBody"></tbody>
+            </table>
+            <div id="emptyState" class="empty-state" style="display:none">
+              <div class="empty-icon">📂</div>
+              <div class="empty-title">No files found</div>
+              <div class="empty-desc">Run a scan or adjust filters</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div style="display:flex;flex-direction:column;gap:20px">
+          <!-- Categories -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">📊 Categories</span>
+            </div>
+            <div class="card-body">
+              <ul class="cat-list" id="catList"></ul>
+            </div>
+          </div>
+          <!-- System Deep Dive -->
+          <div class="card" id="subcatCard">
+            <div class="card-header">
+              <span class="card-title">🔍 System Deep Dive</span>
+            </div>
+            <div class="card-body">
+              <div class="subcat-section" id="subcatList"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Initial empty state -->
+    <div id="initialEmpty" class="empty-state" style="margin-top:80px">
+      <div class="empty-icon">🔍</div>
+      <div class="empty-title">Ready to scan</div>
+      <div class="empty-desc">Configure the path and minimum size above, then hit Start Scan</div>
+    </div>
+  </main>
+</div>
+
+<!-- Delete Bar -->
+<div id="deleteBar" class="delete-bar">
+  <div class="delete-info">
+    <span>Selected:</span>
+    <span class="delete-count" id="delCount">0 files</span>
+    <span class="delete-size" id="delSize"></span>
+  </div>
+  <div class="delete-actions">
+    <button class="btn btn-sm" onclick="deselectAll()">Cancel</button>
+    <button class="btn btn-sm btn-danger" onclick="showDeleteModal()">🗑 Move to Trash</button>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div id="deleteModal" class="modal-overlay">
+  <div class="modal">
+    <h3>⚠️ Confirm Deletion</h3>
+    <p>The following files will be moved to <strong>Trash</strong>. You can recover them until you empty Trash.</p>
+    <div class="modal-files" id="modalFileList"></div>
+    <p id="modalTotal" style="font-family:var(--font-mono);font-weight:600;color:var(--danger)"></p>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeDeleteModal()">Cancel</button>
+      <button class="btn btn-danger" id="confirmDeleteBtn" onclick="executeDelete()">🗑 Confirm — Move to Trash</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ─────────────────────────────────────────
+// State
+// ─────────────────────────────────────────
+let allFiles = [];
+let displayedFiles = [];
+let selectedFiles = new Set();
+let currentSort = { field: 'size', order: 'desc' };
+let currentFilter = 'all';
+let currentCategory = '';
+let currentSubcategory = '';
+let summaryData = {};
+let pollTimer = null;
+
+const CAT_COLORS = {
+  'Photos': '#f85149',
+  'Applications': '#f0883e',
+  'Documents': '#d29922',
+  'Developer': '#a371f7',
+  'System Data': '#8b949e',
+  'macOS Data': '#58a6ff',
+  'Other': '#565a6e',
+};
+
+// ─────────────────────────────────────────
+// Scan
+// ─────────────────────────────────────────
+async function startScan() {
+  const path = document.getElementById('scanPath').value || '/';
+  const minSize = parseInt(document.getElementById('minSize').value) || 100;
+
+  document.getElementById('scanBtn').disabled = true;
+  document.getElementById('scanBtn').innerHTML = '⏳ Scanning...';
+  document.getElementById('progressWrap').classList.add('active');
+  document.getElementById('initialEmpty').style.display = 'none';
+  setStatus('scanning', 'Scanning...');
+
+  await fetch('/api/scan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, min_size_mb: minSize }),
+  });
+
+  pollTimer = setInterval(pollStatus, 800);
+}
+
+async function pollStatus() {
+  const res = await fetch('/api/status');
+  const data = await res.json();
+
+  document.getElementById('progressText').textContent = data.progress;
+
+  if (data.status === 'done' || data.status === 'error') {
+    clearInterval(pollTimer);
+    document.getElementById('progressWrap').classList.remove('active');
+    document.getElementById('scanBtn').disabled = false;
+    document.getElementById('scanBtn').innerHTML = '▶ Re-Scan';
+
+    if (data.status === 'done') {
+      setStatus('done', `${data.result_count} files found`);
+      await loadResults();
+    } else {
+      setStatus('error', 'Scan failed');
+      toast('Scan failed. Check console.', 'error');
+    }
+  }
+}
+
+async function loadResults() {
+  const params = new URLSearchParams();
+  if (currentCategory) params.set('category', currentCategory);
+  if (currentSubcategory) params.set('subcategory', currentSubcategory);
+
+  const res = await fetch(`/api/results?${params}`);
+  const data = await res.json();
+
+  allFiles = data.results;
+  summaryData = data.summary;
+
+  // Disk info
+  if (data.disk_info && !data.disk_info.error) {
+    const di = data.disk_info;
+    document.getElementById('diskInfoHeader').textContent =
+      `${di.used_human} of ${di.total_human} used (${di.free_human} free)`;
+    document.getElementById('diskSubtitle').textContent =
+      `${di.used_human} of ${di.total_human} used`;
+    document.getElementById('diskBarSection').style.display = 'block';
+    renderDiskBar(data.summary, di);
+  }
+
+  document.getElementById('resultsSection').style.display = 'block';
+  renderCategoryList(data.summary);
+  renderSubcategories(data.summary);
+  applyFilterAndSort();
+}
+
+// ─────────────────────────────────────────
+// Rendering
+// ─────────────────────────────────────────
+function applyFilterAndSort() {
+  let files = [...allFiles];
+
+  // Filter
+  if (currentFilter === 'top20') files = files.slice(0, 20);
+  if (currentFilter === 'old') {
+    const cutoff = Date.now() / 1000 - 365 * 86400;
+    files = files.filter(f => f.modified < cutoff);
+  }
+
+  // Sort
+  files.sort((a, b) => {
+    let va, vb;
+    switch (currentSort.field) {
+      case 'name': va = a.filename.toLowerCase(); vb = b.filename.toLowerCase(); break;
+      case 'category': va = a.category; vb = b.category; break;
+      case 'modified': va = a.modified; vb = b.modified; break;
+      default: va = a.size; vb = b.size;
+    }
+    if (va < vb) return currentSort.order === 'asc' ? -1 : 1;
+    if (va > vb) return currentSort.order === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  displayedFiles = files;
+  renderTable(files);
+  document.getElementById('fileCountBadge').textContent = files.length;
+}
+
+function renderTable(files) {
+  const tbody = document.getElementById('fileTableBody');
+  const empty = document.getElementById('emptyState');
+
+  if (!files.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = files.map((f, i) => {
+    const catClass = f.category.replace(/\s/g, '-');
+    const checked = selectedFiles.has(f.path) ? 'checked' : '';
+    const selectedClass = selectedFiles.has(f.path) ? 'selected' : '';
+    return `<tr class="${selectedClass}" data-path="${escHtml(f.path)}">
+      <td><input type="checkbox" class="cb" ${checked} onchange="toggleSelect('${escJs(f.path)}', this)"></td>
+      <td style="font-family:var(--font-mono);color:var(--text-dim);font-size:0.78rem">${f.rank || i+1}</td>
+      <td><div class="file-name-cell">
+        <span class="file-name" title="${escHtml(f.filename)}">${escHtml(f.filename)}</span>
+        <span class="file-path" title="${escHtml(f.path)}">${escHtml(f.parent_dir)}</span>
+      </div></td>
+      <td><span class="file-size">${f.size_human}</span></td>
+      <td><span class="cat-tag ${catClass}">${f.category}</span></td>
+      <td><span class="file-date" title="${f.modified_date}">${f.modified_ago}</span></td>
+      <td><div class="row-actions">
+        <button class="btn-ghost" onclick="revealFile('${escJs(f.path)}')" title="Reveal in Finder">📂</button>
+        <button class="btn-ghost" onclick="selectSingle('${escJs(f.path)}')" title="Delete this file">🗑</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderDiskBar(summary, diskInfo) {
+  const bar = document.getElementById('diskBar');
+  const legend = document.getElementById('diskLegend');
+  if (!summary.categories) return;
+
+  const total = diskInfo.used;
+  const cats = summary.categories;
+  const order = ['Photos','Applications','Documents','Developer','System Data','macOS Data','Other'];
+
+  let barHtml = '';
+  let legendHtml = '';
+
+  for (const cat of order) {
+    if (!cats[cat]) continue;
+    const pct = Math.max((cats[cat].total_size / total) * 100, 0.5);
+    const color = CAT_COLORS[cat] || '#565a6e';
+    barHtml += `<div class="disk-segment" style="width:${pct}%;background:${color}" title="${cat}: ${cats[cat].total_size_human}"></div>`;
+    legendHtml += `<div class="legend-item" onclick="filterByCategory('${cat}')">
+      <span class="legend-dot" style="background:${color}"></span>
+      <span>${cat}</span>
+      <span class="legend-size">${cats[cat].total_size_human}</span>
+    </div>`;
+  }
+
+  bar.innerHTML = barHtml;
+  legend.innerHTML = legendHtml;
+}
+
+function renderCategoryList(summary) {
+  const list = document.getElementById('catList');
+  if (!summary.categories) return;
+
+  const order = ['Photos','Applications','Documents','Developer','System Data','macOS Data','Other'];
+  let html = '';
+
+  // "All" item
+  html += `<li class="cat-item ${currentCategory==='' ? 'active' : ''}" onclick="filterByCategory('')">
+    <div class="cat-item-left">
+      <span class="cat-dot" style="background:var(--accent)"></span>
+      <span class="cat-name">All Files</span>
+    </div>
+    <div class="cat-item-right">
+      <div class="cat-size">${summary.total_size_human}</div>
+      <div class="cat-count">${summary.total_files} files</div>
+    </div>
+  </li>`;
+
+  for (const cat of order) {
+    if (!summary.categories[cat]) continue;
+    const c = summary.categories[cat];
+    const color = CAT_COLORS[cat] || '#565a6e';
+    const active = currentCategory === cat ? 'active' : '';
+    html += `<li class="cat-item ${active}" onclick="filterByCategory('${cat}')">
+      <div class="cat-item-left">
+        <span class="cat-dot" style="background:${color}"></span>
+        <span class="cat-name">${cat}</span>
+      </div>
+      <div class="cat-item-right">
+        <div class="cat-size">${c.total_size_human}</div>
+        <div class="cat-count">${c.count} files</div>
+      </div>
+    </li>`;
+  }
+  list.innerHTML = html;
+}
+
+function renderSubcategories(summary) {
+  const container = document.getElementById('subcatList');
+  if (!summary.subcategories) return;
+
+  // Sort subcategories by size
+  const sorted = Object.entries(summary.subcategories)
+    .filter(([k]) => k !== 'Other')
+    .sort((a,b) => b[1].total_size - a[1].total_size);
+
+  let html = '<div class="subcat-title">Subcategories by Size</div>';
+  for (const [name, data] of sorted) {
+    html += `<div class="subcat-item" onclick="filterBySubcategory('${name}')">
+      <span>${name} <span style="color:var(--text-dim)">(${data.count})</span></span>
+      <span class="subcat-size">${data.total_size_human}</span>
+    </div>`;
+  }
+  container.innerHTML = html;
+}
+
+// ─────────────────────────────────────────
+// Interactions
+// ─────────────────────────────────────────
+function setStatus(state, text) {
+  const pill = document.getElementById('statusPill');
+  const st = document.getElementById('statusText');
+  pill.className = `status-pill ${state}`;
+  st.textContent = text;
+}
+
+function sortBy(field) {
+  // Clear all arrows
+  document.querySelectorAll('.sort-arrow').forEach(el => el.textContent = '');
+  if (currentSort.field === field) {
+    currentSort.order = currentSort.order === 'desc' ? 'asc' : 'desc';
+  } else {
+    currentSort.field = field;
+    currentSort.order = 'desc';
+  }
+  document.getElementById(`sort-${field}`).textContent = currentSort.order === 'desc' ? '▼' : '▲';
+  applyFilterAndSort();
+}
+
+function setFilter(filter, el) {
+  currentFilter = filter;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  if (el) el.classList.add('active');
+  applyFilterAndSort();
+}
+
+function filterByCategory(cat) {
+  currentCategory = cat;
+  currentSubcategory = '';
+  loadResults();
+}
+
+function filterBySubcategory(subcat) {
+  currentSubcategory = subcat;
+  currentCategory = '';
+  loadResults();
+}
+
+function toggleSelect(path, cb) {
+  if (cb.checked) selectedFiles.add(path); else selectedFiles.delete(path);
+  updateRow(path);
+  updateDeleteBar();
+}
+
+function toggleMaster(cb) {
+  if (cb.checked) displayedFiles.forEach(f => selectedFiles.add(f.path));
+  else displayedFiles.forEach(f => selectedFiles.delete(f.path));
+  renderTable(displayedFiles);
+  updateDeleteBar();
+}
+
+function selectAll() {
+  displayedFiles.forEach(f => selectedFiles.add(f.path));
+  renderTable(displayedFiles);
+  updateDeleteBar();
+  document.getElementById('masterCb').checked = true;
+}
+
+function deselectAll() {
+  selectedFiles.clear();
+  renderTable(displayedFiles);
+  updateDeleteBar();
+  document.getElementById('masterCb').checked = false;
+}
+
+function selectSingle(path) {
+  selectedFiles.clear();
+  selectedFiles.add(path);
+  renderTable(displayedFiles);
+  updateDeleteBar();
+  showDeleteModal();
+}
+
+function updateRow(path) {
+  const row = document.querySelector(`tr[data-path="${CSS.escape(path)}"]`);
+  if (row) row.classList.toggle('selected', selectedFiles.has(path));
+}
+
+function updateDeleteBar() {
+  const bar = document.getElementById('deleteBar');
+  if (selectedFiles.size > 0) {
+    bar.classList.add('visible');
+    document.getElementById('delCount').textContent = `${selectedFiles.size} file${selectedFiles.size>1?'s':''}`;
+    const totalSize = allFiles.filter(f => selectedFiles.has(f.path)).reduce((s,f) => s+f.size, 0);
+    document.getElementById('delSize').textContent = humanSize(totalSize);
+  } else {
+    bar.classList.remove('visible');
+  }
+}
+
+function showDeleteModal() {
+  const modal = document.getElementById('deleteModal');
+  const list = document.getElementById('modalFileList');
+  const total = document.getElementById('modalTotal');
+
+  const selected = allFiles.filter(f => selectedFiles.has(f.path));
+  list.innerHTML = selected.map(f =>
+    `<div><span>${escHtml(f.filename)}</span><span class="mf-size">${f.size_human}</span></div>`
+  ).join('');
+
+  const totalSize = selected.reduce((s,f) => s+f.size, 0);
+  total.textContent = `Total: ${humanSize(totalSize)} will be freed (after emptying Trash)`;
+
+  modal.classList.add('active');
+}
+
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('active');
+}
+
+async function executeDelete() {
+  const files = [...selectedFiles];
+  document.getElementById('confirmDeleteBtn').disabled = true;
+  document.getElementById('confirmDeleteBtn').textContent = '⏳ Deleting...';
+
+  try {
+    const res = await fetch('/api/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files }),
+    });
+    const data = await res.json();
+
+    const trashed = data.results.filter(r => r.status === 'trashed').length;
+    const failed = data.results.filter(r => r.status !== 'trashed').length;
+
+    closeDeleteModal();
+    selectedFiles.clear();
+    document.getElementById('masterCb').checked = false;
+    updateDeleteBar();
+
+    if (trashed > 0) toast(`✅ Moved ${trashed} file(s) to Trash — freed ${data.total_freed_human}`, 'success');
+    if (failed > 0) toast(`⚠️ ${failed} file(s) could not be deleted`, 'error');
+
+    // Refresh
+    await loadResults();
+  } catch (e) {
+    toast('Delete failed: ' + e.message, 'error');
+  } finally {
+    document.getElementById('confirmDeleteBtn').disabled = false;
+    document.getElementById('confirmDeleteBtn').textContent = '🗑 Confirm — Move to Trash';
+  }
+}
+
+async function revealFile(path) {
+  await fetch('/api/reveal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+  toast('📂 Revealed in Finder', 'success');
+}
+
+// ─────────────────────────────────────────
+// Utility
+// ─────────────────────────────────────────
+function humanSize(bytes) {
+  if (bytes >= 1073741824) return (bytes/1073741824).toFixed(2) + ' GB';
+  if (bytes >= 1048576) return (bytes/1048576).toFixed(2) + ' MB';
+  if (bytes >= 1024) return (bytes/1024).toFixed(2) + ' KB';
+  return bytes + ' B';
+}
+
+function escHtml(s) {
+  const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+function escJs(s) {
+  return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function toast(msg, type='success') {
+  const c = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity='0'; t.style.transition='opacity 0.3s'; setTimeout(()=>t.remove(),300); }, 4000);
+}
+</script>
+</body>
+</html>
